@@ -949,6 +949,22 @@ class AgentManager:
             # Convert without decrypting to release DB connection before PBKDF2
             agent_encrypted = await agent.to_pydantic_async(decrypt=False)
 
+        # Sync archive embedding config when the agent's embedding config changes
+        if agent_update.embedding_config is not None:
+            try:
+                from letta.services.archive_manager import ArchiveManager
+
+                archive_manager = ArchiveManager()
+                archive = await archive_manager.get_default_archive_for_agent_async(agent_id=agent_id, actor=actor)
+                if archive is not None and archive.embedding_config != agent_update.embedding_config:
+                    await archive_manager.update_archive_embedding_config_async(
+                        archive_id=archive.id,
+                        embedding_config=agent_update.embedding_config,
+                        actor=actor,
+                    )
+            except Exception as e:
+                logger.warning(f"Failed to sync archive embedding config for agent {agent_id}: {e}")
+
         # Decrypt secrets outside session
         return (await decrypt_agent_secrets([agent_encrypted]))[0]
 

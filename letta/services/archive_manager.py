@@ -98,6 +98,33 @@ class ArchiveManager:
             return archive.to_pydantic()
 
     @enforce_types
+    @raise_on_invalid_id(param_name="archive_id", expected_prefix=PrimitiveType.ARCHIVE)
+    @trace_method
+    async def update_archive_embedding_config_async(
+        self,
+        archive_id: str,
+        embedding_config: EmbeddingConfig,
+        actor: PydanticUser = None,
+    ) -> PydanticArchive:
+        """Update the embedding config of an archive.
+
+        This is used to keep the archive's embedding config in sync
+        when the owning agent's embedding config is changed.
+        """
+        async with db_registry.async_session() as session:
+            archive = await ArchiveModel.read_async(
+                db_session=session,
+                identifier=archive_id,
+                actor=actor,
+                check_is_deleted=True,
+            )
+
+            archive.embedding_config = embedding_config
+
+            await archive.update_async(session, actor=actor)
+            return archive.to_pydantic()
+
+    @enforce_types
     @raise_on_invalid_id(param_name="agent_id", expected_prefix=PrimitiveType.AGENT)
     @trace_method
     async def list_archives_async(

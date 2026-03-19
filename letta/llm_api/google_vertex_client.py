@@ -39,6 +39,7 @@ from letta.local_llm.json_parser import clean_json_string_extra_backslash
 from letta.log import get_logger
 from letta.otel.tracing import trace_method
 from letta.schemas.agent import AgentType
+from letta.schemas.embedding_config import EmbeddingConfig
 from letta.schemas.enums import ProviderCategory
 from letta.schemas.llm_config import LLMConfig
 from letta.schemas.message import Message as PydanticMessage
@@ -242,6 +243,31 @@ class GoogleVertexClient(LLMClientBase):
             raise self.handle_llm_error(e, llm_config=llm_config)
         except errors.APIError as e:
             raise self.handle_llm_error(e, llm_config=llm_config)
+
+    @trace_method
+    async def request_embeddings(self, texts: List[str], embedding_config: EmbeddingConfig) -> List[List[float]]:
+        """Generate embeddings using the Google GenAI SDK.
+
+        Uses the same client initialization as other Google API calls,
+        supporting both API key auth (Google AI) and Vertex AI auth.
+        """
+        client = await self._get_client_async()
+
+        try:
+            all_embeddings: List[List[float]] = []
+            batch_size = embedding_config.batch_size or 32
+
+            for i in range(0, len(texts), batch_size):
+                batch = texts[i : i + batch_size]
+                response = await client.aio.models.embed_content(
+                    model=embedding_config.embedding_model,
+                    contents=batch,
+                )
+                all_embeddings.extend([e.values for e in response.embeddings])
+
+            return all_embeddings
+        except Exception as e:
+            raise self.handle_llm_error(e)
 
     @staticmethod
     def add_dummy_model_messages(messages: List[dict]) -> List[dict]:
